@@ -12,11 +12,11 @@ El dashboard integra métricas dinámicas, tabla filtrable, cuatro visualizacion
 
 ## Dashboard publicado
 
-* **Enlace en Streamlit Community Cloud:** *(Pendiente de despliegue)*
+* **Enlace en Streamlit Community Cloud:** [https://dashboard-sismos-unad-dutmmshu33v4krpezqmhdp.streamlit.app/](https://dashboard-sismos-unad-dutmmshu33v4krpezqmhdp.streamlit.app/)
 
 ## Captura de pantalla
 
-*(Se agregará la captura del dashboard funcionando una vez publicado)*
+![Captura del dashboard en Streamlit](captura_dashboard.png)
 
 ## Hallazgos principales del EDA
 

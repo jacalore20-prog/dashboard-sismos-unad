@@ -22,7 +22,18 @@ def cargar_datos() -> pd.DataFrame:
     df = pd.read_csv(ruta_csv)
     fechas = pd.to_datetime(df["Date"], format="mixed", utc=True, errors="coerce")
     df["Year"] = fechas.dt.year
+    df["Nivel de profundidad"] = pd.cut(
+        df["Depth"],
+        bins=[-0.01, 70, 300, float("inf")],
+        labels=["Superficial (< 70 km)", "Intermedio (70–300 km)", "Profundo (> 300 km)"]
+    )
     return df
+
+
+def mostrar_grafico(fig: plt.Figure) -> None:
+    plt.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
 
 
 df = cargar_datos()
@@ -35,7 +46,8 @@ with st.sidebar:
     tipos_seleccionados = st.multiselect(
         "Tipo de evento:",
         options=tipos_disponibles,
-        default=tipos_disponibles
+        default=tipos_disponibles,
+        help="Selecciona uno o varios tipos de evento sísmico para incluir en el análisis."
     )
 
     mag_min = float(df["Magnitude"].min())
@@ -45,7 +57,8 @@ with st.sidebar:
         min_value=mag_min,
         max_value=mag_max,
         value=(mag_min, mag_max),
-        step=0.1
+        step=0.1,
+        help="Filtra los eventos según la fuerza registrada en la escala de magnitud."
     )
 
     anio_min = int(df["Year"].min())
@@ -55,7 +68,8 @@ with st.sidebar:
         min_value=anio_min,
         max_value=anio_max,
         value=(anio_min, anio_max),
-        step=1
+        step=1,
+        help="Delimita el periodo histórico que deseas visualizar."
     )
 
 # Aplicar filtros
@@ -64,6 +78,10 @@ df_filtrado = df[
     (df["Magnitude"].between(rango_magnitud[0], rango_magnitud[1])) &
     (df["Year"].between(rango_anios[0], rango_anios[1]))
 ]
+
+with st.sidebar:
+    st.divider()
+    st.caption(f"Registros activos: **{len(df_filtrado):,}** de {len(df):,}")
 
 # --- Sección 1: Exploración de datos ---
 st.header("1. Exploración de datos")
@@ -94,14 +112,19 @@ else:
         st.subheader("Frecuencia de eventos por tipo")
         frecuencia_tipo = df_filtrado["Type"].value_counts()
         fig1, ax1 = plt.subplots(figsize=(7, 4))
-        sns.barplot(x=frecuencia_tipo.index, y=frecuencia_tipo.values, hue=frecuencia_tipo.index, palette="Blues_d", legend=False, ax=ax1)
+        sns.barplot(
+            x=frecuencia_tipo.index,
+            y=frecuencia_tipo.values,
+            hue=frecuencia_tipo.index,
+            palette="Blues_d",
+            legend=False,
+            ax=ax1
+        )
         ax1.set_title("Frecuencia de eventos sísmicos por tipo")
         ax1.set_xlabel("Tipo de evento")
         ax1.set_ylabel("Cantidad de registros")
         ax1.tick_params(axis="x", rotation=15)
-        plt.tight_layout()
-        st.pyplot(fig1)
-        plt.close(fig1)
+        mostrar_grafico(fig1)
 
     with col_g2:
         st.subheader("Distribución de la magnitud")
@@ -109,9 +132,7 @@ else:
         sns.boxplot(x=df_filtrado["Magnitude"], color="#4C72B0", ax=ax2)
         ax2.set_title("Distribución de la magnitud de los eventos sísmicos")
         ax2.set_xlabel("Magnitud")
-        plt.tight_layout()
-        st.pyplot(fig2)
-        plt.close(fig2)
+        mostrar_grafico(fig2)
 
     col_g3, col_g4 = st.columns(2)
 
@@ -122,9 +143,7 @@ else:
         ax3.set_title("Relación entre profundidad y magnitud")
         ax3.set_xlabel("Profundidad (km)")
         ax3.set_ylabel("Magnitud")
-        plt.tight_layout()
-        st.pyplot(fig3)
-        plt.close(fig3)
+        mostrar_grafico(fig3)
 
     with col_g4:
         st.subheader("Evolución anual de eventos registrados")
@@ -135,9 +154,7 @@ else:
         ax4.set_xlabel("Año")
         ax4.set_ylabel("Cantidad de eventos")
         ax4.grid(True, alpha=0.3)
-        plt.tight_layout()
-        st.pyplot(fig4)
-        plt.close(fig4)
+        mostrar_grafico(fig4)
 
 # --- Sección 3: Validación estadística ---
 st.header("3. Validación estadística")
@@ -169,6 +186,10 @@ st.markdown(
     ocurre cerca de la superficie (menos de `70` km de profundidad), y la fuerza de un sismo no depende directamente de qué tan profundo
     se origine. Por último, la cantidad de eventos registrados por año fue aumentando con el tiempo hasta llegar a su punto más alto en **2011** (`712` eventos).
 
+    **Cobertura de las estaciones de monitoreo:** En los registros donde hay información de estaciones sísmicas, cuando un sismo es medido por un mayor
+    número de estaciones para calcular su profundidad, normalmente también es medido por más estaciones para estimar su fuerza. Esto no significa que una
+    medición cause la otra, sino que ambas reflejan la cobertura general de la red de monitoreo en el momento del evento.
+
     **¿Qué significa?**  
     Para la gestión del riesgo, esto significa que la atención debe centrarse en sismos superficiales —que son los más frecuentes y los que
     suelen sentirse con mayor intensidad en las ciudades— y en prepararse para eventos poco frecuentes pero muy destructivos. Asimismo,
@@ -177,8 +198,8 @@ st.markdown(
 
     **¿Qué se recomendaría?**  
     Priorizar planes de prevención, construcción sismorresistente y alerta temprana en regiones con historial de sismos superficiales y de
-    alta intensidad. También se recomienda fortalecer el mantenimiento y la cobertura de las estaciones de monitoreo para reducir los vacíos
-    de información observados en algunos registros históricos.
+    alta intensidad. También se recomienda priorizar el registro completo de estaciones en futuros eventos, ya que más de dos terceras partes
+    del historial no cuentan con este dato.
     """
 )
 
@@ -186,15 +207,14 @@ if total_registros > 0:
     col_h1, col_h2 = st.columns(2)
 
     with col_h1:
-        df_prof = df_filtrado[df_filtrado["Depth"] >= 0].copy()
-        df_prof["Nivel de profundidad"] = pd.cut(
-            df_prof["Depth"],
-            bins=[-0.01, 70, 300, float("inf")],
-            labels=["Superficial (< 70 km)", "Intermedio (70–300 km)", "Profundo (> 300 km)"]
-        )
-        conteo_prof = df_prof["Nivel de profundidad"].value_counts().reindex(
-            ["Superficial (< 70 km)", "Intermedio (70–300 km)", "Profundo (> 300 km)"],
-            fill_value=0
+        conteo_prof = (
+            df_filtrado["Nivel de profundidad"]
+            .dropna()
+            .value_counts()
+            .reindex(
+                ["Superficial (< 70 km)", "Intermedio (70–300 km)", "Profundo (> 300 km)"],
+                fill_value=0
+            )
         )
         fig_h1, ax_h1 = plt.subplots(figsize=(7, 4))
         sns.barplot(
@@ -208,9 +228,7 @@ if total_registros > 0:
         ax_h1.set_title("La mayoría de los sismos ocurre cerca de la superficie")
         ax_h1.set_xlabel("Nivel de profundidad")
         ax_h1.set_ylabel("Cantidad de eventos")
-        plt.tight_layout()
-        st.pyplot(fig_h1)
-        plt.close(fig_h1)
+        mostrar_grafico(fig_h1)
 
     with col_h2:
         fig_h2, ax_h2 = plt.subplots(figsize=(7, 4))
@@ -220,6 +238,4 @@ if total_registros > 0:
         ax_h2.set_xlabel("Fuerza del sismo (Magnitud)")
         ax_h2.set_ylabel("Cantidad de eventos")
         ax_h2.legend()
-        plt.tight_layout()
-        st.pyplot(fig_h2)
-        plt.close(fig_h2)
+        mostrar_grafico(fig_h2)
